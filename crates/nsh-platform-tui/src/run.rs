@@ -33,6 +33,8 @@ pub fn run_app<B: Backend>(
     let result = (|| {
         let mut redraw = true;
         loop {
+            // A host-driven engine (`AppView::load_local`) runs here; others no-op.
+            view.pump();
             if redraw
                 || view
                     .next_frame_deadline()
@@ -52,6 +54,7 @@ pub fn run_app<B: Backend>(
             match poll(wait)? {
                 RunEvent::Input(input) => {
                     view.handle(input);
+                    view.pump();
                 }
                 RunEvent::Redraw => redraw = true,
                 RunEvent::Idle => {

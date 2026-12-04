@@ -115,6 +115,58 @@ pub(super) fn draw_until_gone(
     });
 }
 
+/// Pumps the host-driven engine and draws until `expected` shows, waiting
+/// for its wake-ups and deadlines as the host's loop does.
+fn pumped_until(
+    view: &mut AppView,
+    terminal: &mut Terminal<TestBackend>,
+    rx: &crossbeam_channel::Receiver<()>,
+    expected: &str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        view.pump();
+        terminal
+            .draw(|frame| view.render(frame, frame.area()))
+            .unwrap();
+        let contents: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        if contents.contains(expected) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "expected {expected:?}, got {contents:?}"
+        );
+        let due = view
+            .next_frame_deadline()
+            .map_or(deadline, |due| due.min(deadline));
+        let _ = rx.recv_deadline(due);
+    }
+}
+
+#[test]
+fn a_host_driven_engine_runs_a_rust_app_as_the_host_pumps_it() {
+    let (mut view, rx) = surface();
+    let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
+    view.load_local(App::Rust(Root::new::<Counter>(|| ())))
+        .unwrap();
+    pumped_until(&mut view, &mut terminal, &rx, "Count 0");
+    for key in ["Tab", "Enter"] {
+        view.handle(nsh_platform_tui::Input::Key {
+            key: key.into(),
+            modifiers: Default::default(),
+            release: false,
+        });
+    }
+    pumped_until(&mut view, &mut terminal, &rx, "Count 1");
+}
+
 #[test]
 fn a_surface_draws_a_rust_app_into_the_embedders_buffer() {
     let (mut view, rx) = surface();

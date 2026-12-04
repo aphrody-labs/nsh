@@ -2445,6 +2445,10 @@ pub struct LocalEngine<M: TextEngine + 'static> {
     pumping: Arc<std::sync::atomic::AtomicBool>,
     /// [`LocalEngine::start_quit`] ran: the app's quit listeners start once.
     quit_started: bool,
+    /// [`LocalEngine::media_files`].
+    media_files: Arc<nsh_core::access::MediaFiles>,
+    /// [`LocalEngine::image_cache`].
+    image_cache: Option<nsh_core::image::DiskCache>,
 }
 
 impl<M: TextEngine + 'static> LocalEngine<M> {
@@ -2472,6 +2476,8 @@ impl<M: TextEngine + 'static> LocalEngine<M> {
             downloads: downloads.clone(),
         };
         setup(&control);
+        let image_cache = config.cache.open_images(config.app.app_id());
+        let media_files = Arc::new(media_files(&config, &app_access(&config.app)));
         config.context = app_context(&config);
         let _clock = config.clock.enter();
         let _context = config.context.enter();
@@ -2486,12 +2492,24 @@ impl<M: TextEngine + 'static> LocalEngine<M> {
             wake: None,
             pumping: Arc::default(),
             quit_started: false,
+            media_files,
+            image_cache,
         })
     }
 
     /// A handle for sending input.
     pub fn control(&self) -> EngineControl {
         self.control.clone()
+    }
+
+    /// The roots the app's local media files are read under: [`Engine::media_files`].
+    pub fn media_files(&self) -> Arc<nsh_core::access::MediaFiles> {
+        self.media_files.clone()
+    }
+
+    /// The app's disk cache of downloaded images: [`Engine::image_cache`].
+    pub fn image_cache(&self) -> Option<nsh_core::image::DiskCache> {
+        self.image_cache.clone()
     }
 
     /// Calls `wake` when there is work outside a [`pump`](Self::pump): a

@@ -170,7 +170,7 @@ impl DevSession {
                             self.running = Some((session, version));
                             view.options.limits = limits;
                             view.diagnostics.close();
-                            if let Err(error) = view.load_app(App::Js(bundle)) {
+                            if let Err(error) = view.load_app(App::Js(bundle), false) {
                                 if let Some(test) = &view.test {
                                     test.model.error(error.to_string());
                                 }
@@ -221,7 +221,7 @@ impl DevSession {
                 self.latest = None;
                 if let Some(root) = view.options.root.clone() {
                     view.diagnostics.close();
-                    if let Err(error) = view.load_app(App::Rust(root)) {
+                    if let Err(error) = view.load_app(App::Rust(root), false) {
                         if let Some(test) = &view.test {
                             test.model.error(error.to_string());
                         }
@@ -269,7 +269,7 @@ impl DevSession {
             self.running = target;
             view.options.limits = *limits;
             view.diagnostics.close();
-            if let Err(error) = view.load_app(App::Js(bundle.clone())) {
+            if let Err(error) = view.load_app(App::Js(bundle.clone()), false) {
                 if let Some(test) = &view.test {
                     test.model.error(error.to_string());
                 }

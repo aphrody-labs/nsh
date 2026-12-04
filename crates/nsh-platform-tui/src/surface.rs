@@ -8,9 +8,9 @@ use std::{
 
 use crossbeam_channel::{Receiver, Sender};
 use nsh_core::{MountBatch, Points, Size};
-use nsh_engine::{AppError, Engine, MainThreadTask, MountSink};
+use nsh_engine::{AppError, Engine, EngineControl, LocalEngine, MainThreadTask, MountSink};
 
-use crate::WakeCallback;
+use crate::{WakeCallback, text::CellTextEngine};
 
 const FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
@@ -107,8 +107,40 @@ impl MountSink for Sink {
     }
 }
 
+/// The engine a surface runs: on a thread of its own, or on the host's
+/// thread, which pumps it ([`crate::AppView::pump`]).
+pub(crate) enum Runner {
+    Thread(Engine),
+    Local(LocalEngine<CellTextEngine>),
+}
+
+impl Runner {
+    pub(crate) fn control(&self) -> EngineControl {
+        match self {
+            Runner::Thread(engine) => engine.control(),
+            Runner::Local(engine) => engine.control(),
+        }
+    }
+
+    pub(crate) fn media_files(&self) -> Arc<nsh_core::access::MediaFiles> {
+        match self {
+            Runner::Thread(engine) => engine.media_files(),
+            Runner::Local(engine) => engine.media_files(),
+        }
+    }
+
+    pub(crate) fn image_cache(&self) -> Option<nsh_core::image::DiskCache> {
+        match self {
+            Runner::Thread(engine) => engine.image_cache(),
+            Runner::Local(engine) => engine.image_cache(),
+        }
+    }
+}
+
 pub(crate) struct Surface {
-    pub(crate) engine: Option<Engine>,
+    pub(crate) engine: Option<Runner>,
+    /// When the host-driven engine is due its next [`LocalEngine::pump`].
+    pub(crate) engine_due: Option<Instant>,
     pub(crate) inbox: Receiver<Message>,
     /// Messages a key's wait for the engine received before the draw.
     pub(crate) held: std::collections::VecDeque<Message>,
@@ -125,6 +157,7 @@ impl Default for Surface {
     fn default() -> Self {
         Self {
             engine: None,
+            engine_due: None,
             inbox: crossbeam_channel::never(),
             held: Default::default(),
             wake: Arc::default(),
@@ -144,7 +177,11 @@ impl Surface {
         {
             Some(Instant::now())
         } else {
-            self.frame.into_iter().chain(self.animation_frame).min()
+            self.frame
+                .into_iter()
+                .chain(self.animation_frame)
+                .chain(self.engine_due)
+                .min()
         }
     }
 
@@ -206,6 +243,7 @@ impl Surface {
 
     pub(crate) fn stop(&mut self) {
         self.engine = None;
+        self.engine_due = None;
         self.inbox = crossbeam_channel::never();
         self.held.clear();
         self.laid_out = Size::default();

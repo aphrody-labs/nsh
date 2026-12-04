@@ -13,7 +13,9 @@ use std::{
 };
 
 use nsh_core::{Bounds, Point, Points, ROOT_ID, Size};
-use nsh_engine::{App, AppError, Engine, EngineConfig, Environment, HostChannel, Idiom, Limits};
+use nsh_engine::{
+    App, AppError, Engine, EngineConfig, Environment, HostChannel, Idiom, Limits, LocalEngine,
+};
 use ratatui_core::{buffer::Buffer, layout::Rect, terminal::Frame, widgets::Widget};
 
 use crate::{
@@ -22,7 +24,7 @@ use crate::{
     key_event::{self, Phase},
     mount::Mounter,
     render::{self, Hit},
-    surface::{Message, Sink, Surface},
+    surface::{Message, Runner, Sink, Surface},
 };
 
 /// The machine's operating system, reported as the desktop hosts report theirs:
@@ -329,10 +331,31 @@ impl AppView {
     /// Replaces the app and starts its engine. Startup errors of app code arrive during render.
     pub fn load(&mut self, app: impl Into<App>) -> io::Result<()> {
         self.stop();
-        self.load_app(app.into())
+        self.load_app(app.into(), false)
     }
 
-    fn load_app(&mut self, app: App) -> io::Result<()> {
+    /// Replaces the app and starts its engine on the calling thread, which
+    /// must be the host's: the host calls [`AppView::pump`] when
+    /// [`AppView::next_frame_deadline`] comes due, after each input, and
+    /// when the wake callback ([`AppView::set_wake_callback`]) fires.
+    pub fn load_local(&mut self, app: impl Into<App>) -> io::Result<()> {
+        self.stop();
+        self.load_app(app.into(), true)
+    }
+
+    /// Runs the host-driven engine's work that is due (see
+    /// [`AppView::load_local`]) and returns when it is due next. A no-op,
+    /// returning `None`, for an engine on a thread of its own.
+    pub fn pump(&mut self) -> Option<Instant> {
+        let Some(Runner::Local(engine)) = &mut self.surface.engine else {
+            return None;
+        };
+        let due = engine.pump();
+        self.surface.engine_due = due;
+        due
+    }
+
+    fn load_app(&mut self, app: App, local: bool) -> io::Result<()> {
         self.stop_engine();
         let (sender, inbox) = crossbeam_channel::unbounded();
         let viewport = self.size();
@@ -376,14 +399,27 @@ impl AppView {
         self.keyboard.sync = Some((sender.clone(), self.surface.wake.clone()));
         let assets = config.assets.clone();
         let images = (sender.clone(), self.surface.wake.clone());
-        let engine = Engine::start(
-            config,
-            move || CellTextEngine::new(cells),
-            Sink {
-                sender,
-                wake: self.surface.wake.clone(),
-            },
-        )?;
+        let sink = Sink {
+            sender,
+            wake: self.surface.wake.clone(),
+        };
+        let engine = if local {
+            let Some(mut engine) = LocalEngine::start(config, CellTextEngine::new(cells), sink)
+            else {
+                // The app did not start; its error went to the sink.
+                self.surface.inbox = inbox;
+                return Ok(());
+            };
+            let wake = self.surface.wake.clone();
+            engine.set_wake(Arc::new(move || wake.notify()));
+            Runner::Local(engine)
+        } else {
+            Runner::Thread(Engine::start(
+                config,
+                move || CellTextEngine::new(cells),
+                sink,
+            )?)
+        };
         #[cfg(feature = "dev")]
         if let Some(test) = &self.test {
             test.model.engine_started(engine.control());
@@ -409,6 +445,9 @@ impl AppView {
         self.surface.engine = Some(engine);
         self.surface.inbox = inbox;
         self.surface.laid_out = viewport;
+        if local {
+            self.pump();
+        }
         Ok(())
     }
 
@@ -569,7 +608,7 @@ impl AppView {
             self.surface.wake.notify();
             self.pointer.cancel(
                 &mut self.tree,
-                self.surface.engine.as_ref().map(Engine::control).as_ref(),
+                self.surface.engine.as_ref().map(Runner::control).as_ref(),
             );
         }
     }
@@ -662,7 +701,7 @@ impl AppView {
         {
             self.pointer.cancel(
                 &mut self.tree,
-                self.surface.engine.as_ref().map(Engine::control).as_ref(),
+                self.surface.engine.as_ref().map(Runner::control).as_ref(),
             );
             if std::mem::take(&mut self.diagnostics.toggle_perf) {
                 self.set_fps_monitor(self.perf.is_none());
@@ -870,7 +909,7 @@ impl AppView {
                 // Views behind the dialog lose a press or hover they held.
                 self.pointer.cancel(
                     &mut self.tree,
-                    self.surface.engine.as_ref().map(Engine::control).as_ref(),
+                    self.surface.engine.as_ref().map(Runner::control).as_ref(),
                 );
                 self.tree
                     .dialogs
@@ -938,7 +977,7 @@ impl AppView {
                         // Views behind the menu lose a press or hover they held.
                         self.pointer.cancel(
                             &mut self.tree,
-                            self.surface.engine.as_ref().map(Engine::control).as_ref(),
+                            self.surface.engine.as_ref().map(Runner::control).as_ref(),
                         );
                         self.tree.menus.press(position)
                     }
@@ -1406,7 +1445,7 @@ impl AppView {
         }
         let bars = self.tree.scroll_bars.clone();
         let drag = crate::input::BarDrag::press(&bars, mouse, &mut self.tree)?;
-        let control = self.surface.engine.as_ref().map(Engine::control);
+        let control = self.surface.engine.as_ref().map(Runner::control);
         self.pointer.cancel(&mut self.tree, control.as_ref());
         self.selection.clear();
         self.minibuffer.end();
@@ -1650,7 +1689,7 @@ impl AppView {
         if self.area != area {
             self.pointer.cancel(
                 &mut self.tree,
-                self.surface.engine.as_ref().map(Engine::control).as_ref(),
+                self.surface.engine.as_ref().map(Runner::control).as_ref(),
             );
             self.area = area;
             self.environment.window = self.size();
@@ -1977,7 +2016,7 @@ impl AppView {
     fn stop_engine(&mut self) {
         self.pointer.cancel(
             &mut self.tree,
-            self.surface.engine.as_ref().map(Engine::control).as_ref(),
+            self.surface.engine.as_ref().map(Runner::control).as_ref(),
         );
         self.selection.clear();
         self.pointer = Pointer::default();
