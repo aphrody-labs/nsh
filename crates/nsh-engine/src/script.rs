@@ -4,7 +4,7 @@
 //! uninhabited, so the loop needs no `cfg`).
 
 /// Host-owned permissions, data root and event wakeup for native system modules.
-#[cfg(any(feature = "js-core", all(feature = "browser", target_arch = "wasm32")))]
+#[cfg(any(feature = "js-core", feature = "host-js"))]
 pub(crate) struct SystemConfig {
     pub(crate) access: nsh_core::access::Access,
     pub(crate) websocket: Option<std::sync::Arc<dyn nsh_core::websocket::WebSocketTransport>>,
@@ -32,18 +32,15 @@ pub(crate) struct SystemConfig {
     pub(crate) lazy_rows: bool,
 }
 
-#[cfg(not(any(feature = "js-core", all(feature = "browser", target_arch = "wasm32"))))]
+#[cfg(not(any(feature = "js-core", feature = "host-js")))]
 pub(crate) struct SystemConfig;
 
 #[cfg(feature = "js-core")]
 pub(crate) use imp::Script;
-#[cfg(all(
-    not(feature = "js-core"),
-    not(all(feature = "browser", target_arch = "wasm32"))
-))]
+#[cfg(all(not(feature = "js-core"), not(feature = "host-js")))]
 pub(crate) use stub::Script;
 
-#[cfg(all(feature = "browser", target_arch = "wasm32", not(feature = "js-core")))]
+#[cfg(all(feature = "host-js", not(feature = "js-core")))]
 pub(crate) use crate::browser::Script;
 
 #[cfg(feature = "js-core")]
@@ -413,20 +410,20 @@ mod imp {
 
 #[cfg(not(feature = "js-core"))]
 mod stub {
-    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    #[cfg(not(feature = "host-js"))]
     use std::{
         rc::Rc,
         sync::{Arc, atomic::AtomicBool},
     };
 
-    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    #[cfg(not(feature = "host-js"))]
     use nsh_core::{EventKind, EventPayload, NodeId, Op, TextEngine, time::Instant};
 
-    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    #[cfg(not(feature = "host-js"))]
     use crate::{AppError, AppErrorKind, Bundle, Chunk, Environment, HotUpdate, Limits, MountSink};
 
     /// No JS in this build: never made.
-    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    #[cfg(not(feature = "host-js"))]
     pub(crate) enum Script {}
 
     /// What JS asked of its requests (nothing without JS).
@@ -435,7 +432,7 @@ mod stub {
         pub(crate) ops: Vec<(u32, crate::FetchOp)>,
     }
 
-    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    #[cfg(not(feature = "host-js"))]
     impl Script {
         #[allow(clippy::too_many_arguments, reason = "as the real one's")]
         pub(crate) fn start<M: TextEngine + 'static>(

@@ -48,6 +48,10 @@ host's timer calls `pump` then, and after every input it sends (`set_wake` cover
 `nsh-platform-miniprogram`'s `Runtime` (`crates/nsh-platform-miniprogram/src/lib.rs`) is a complete example: start,
 pump, frames, events, scrolling and size changes in about a hundred lines.
 
+Feature `host-js` (`browser` on the web) makes the engine run the app's JavaScript in an embedder's engine on any target
+(`nsh_engine::browser::Host`, registered with `browser::register` before `LocalEngine::start`) instead of QuickJS; the
+embedder's thread pumps it.
+
 `nsh-engine` with `default-features = false` is the engine for apps written in Rust: no QuickJS, no bundler, and it
 builds for `wasm32-unknown-unknown`. The feature `js` adds QuickJS for TSX apps (a C library: the platform's target
 needs a C toolchain).

@@ -9,7 +9,7 @@
 //! platform through a [`MountSink`]. The platform thread never blocks on
 //! the engine.
 
-#[cfg(all(feature = "browser", target_arch = "wasm32", not(feature = "js-core")))]
+#[cfg(all(feature = "host-js", not(feature = "js-core")))]
 pub mod browser;
 
 mod access;
@@ -2720,9 +2720,9 @@ impl<M: TextEngine + 'static> Driver<M> {
             App::Js(bundle) => bundle.trial.clone(),
             App::Rust(_) => None,
         };
-        #[cfg(any(feature = "js-core", all(feature = "browser", target_arch = "wasm32")))]
+        #[cfg(any(feature = "js-core", feature = "host-js"))]
         let system_tx = tx.clone();
-        #[cfg(any(feature = "js-core", all(feature = "browser", target_arch = "wasm32")))]
+        #[cfg(any(feature = "js-core", feature = "host-js"))]
         let host_bridge = config.host.bridge(tx.clone());
         let host_tx = tx.clone();
         let text_engine = Rc::new(text_engine);
@@ -2798,7 +2798,7 @@ impl<M: TextEngine + 'static> Driver<M> {
         core.set_app_links(config.app.links().clone());
         core.set_app_info(config.app.app_info().cloned());
         // Every VM reads the core's address where it is (`UrlScheme.url()`).
-        #[cfg(any(feature = "js-core", all(feature = "browser", target_arch = "wasm32")))]
+        #[cfg(any(feature = "js-core", feature = "host-js"))]
         let app_url = core.app_url_cell();
         core.set_audio(config.audio.clone());
         core.set_window_backend(config.windows.clone());
@@ -2982,7 +2982,7 @@ impl<M: TextEngine + 'static> Driver<M> {
         };
         let eval_us = match &config.app {
             App::Js(bundle) => {
-                #[cfg(any(feature = "js-core", all(feature = "browser", target_arch = "wasm32")))]
+                #[cfg(any(feature = "js-core", feature = "host-js"))]
                 let system = {
                     script::SystemConfig {
                         access: (*access).clone(),
@@ -3009,10 +3009,7 @@ impl<M: TextEngine + 'static> Driver<M> {
                         lazy_rows: config.content_culling,
                     }
                 };
-                #[cfg(not(any(
-                    feature = "js-core",
-                    all(feature = "browser", target_arch = "wasm32")
-                )))]
+                #[cfg(not(any(feature = "js-core", feature = "host-js")))]
                 let system = script::SystemConfig;
                 let (script, eval_us) = Script::start(
                     bundle,
