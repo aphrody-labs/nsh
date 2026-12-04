@@ -303,6 +303,7 @@ fn arrows_move_down_a_scroll_view_and_scroll_it_to_the_next_control() {
     draw_until(&mut view, &mut terminal, &rx, "offset 0");
 }
 
+#[cfg(feature = "js")]
 #[component]
 fn ArrowSlider() -> impl IntoElement {
     let value = signal(nsh_base::SliderValue::Single(60.0));
@@ -330,6 +331,7 @@ fn ArrowSlider() -> impl IntoElement {
 }
 
 #[test]
+#[cfg(feature = "js")]
 fn a_focused_component_gets_arrows_before_spatial_focus_movement() {
     let (mut view, rx) = surface();
     let mut terminal = Terminal::new(TestBackend::new(60, 8)).unwrap();

@@ -117,7 +117,7 @@ pub(super) fn draw_until_gone(
 
 /// Pumps the host-driven engine and draws until `expected` shows, waiting
 /// for its wake-ups and deadlines as the host's loop does.
-fn pumped_until(
+pub(super) fn pumped_until(
     view: &mut AppView,
     terminal: &mut Terminal<TestBackend>,
     rx: &crossbeam_channel::Receiver<()>,

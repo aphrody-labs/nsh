@@ -27,6 +27,8 @@ updater = ["nsh-engine/updater"]
 # HTTP: `fetch` and remote images (ureq, rustls). Without it `fetch`
 # rejects and an `<Image>` shows only files, assets and inline data.
 net = ["nsh-engine/net", "nsh-core/loader"]
+# A JavaScript host supplied by the embedder instead of QuickJS (`nsh_engine::browser`).
+host-js = ["nsh-engine/host-js"]
 # SVG images, drawn by the shared rasterizer (`nsh-core` feature `svg`).
 svg = ["nsh-core/svg"]
 

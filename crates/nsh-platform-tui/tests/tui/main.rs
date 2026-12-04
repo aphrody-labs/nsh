@@ -9,16 +9,21 @@ mod animation;
 mod app;
 
 mod canvas;
+#[cfg(feature = "js")]
 mod controls;
 mod data_table;
+#[cfg(feature = "js")]
 mod degraded;
 mod diff_view;
 mod dock;
 mod editor;
 mod focus_navigation;
 mod geometry;
+#[cfg(all(feature = "host-js", not(feature = "js")))]
+mod host_js;
 mod image;
 mod keyboard;
+#[cfg(feature = "js")]
 mod menu_bar;
 mod modal_focus;
 mod navigation;
